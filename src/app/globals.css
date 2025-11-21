@@ -1,12 +1,22 @@
+@import "tailwindcss";
+
 :root {
   --background: #ffffff;
   --foreground: #171717;
+  --sakura-pink: #ff69b4;
+  --rose-red: #d63384;
+  --memphis-pink: #ffc0cb;
+  --light-pink: #ffe4e1;
+  --gradient-start: #ff69b4;
+  --gradient-end: #d63384;
 }
 
 @media (prefers-color-scheme: dark) {
   :root {
-    --background: #0a0a0a;
-    --foreground: #ededed;
+    --background: #1a1a2e;
+    --foreground: #f0f0f0;
+    --gradient-start: #d63384;
+    --gradient-end: #ff69b4;
   }
 }
 
@@ -18,10 +28,34 @@ body {
 
 body {
   color: var(--foreground);
-  background: var(--background);
-  font-family: Arial, Helvetica, sans-serif;
+  background: linear-gradient(135deg, var(--light-pink) 0%, var(--memphis-pink) 50%, var(--sakura-pink) 100%);
+  font-family: 'Comic Sans MS', 'Arial Rounded MT Bold', 'Noto Sans SC', Arial, sans-serif;
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
+  position: relative;
+  min-height: 100vh;
+}
+
+/* 添加背景图案 */
+body::before {
+  content: '';
+  position: fixed;
+  top: 0;
+  left: 0;
+  width: 100%;
+  height: 100%;
+  background-image: 
+    radial-gradient(circle at 20% 80%, rgba(255, 105, 180, 0.1) 0%, transparent 50%),
+    radial-gradient(circle at 80% 20%, rgba(214, 51, 132, 0.1) 0%, transparent 50%),
+    radial-gradient(circle at 40% 40%, rgba(255, 192, 203, 0.1) 0%, transparent 50%);
+  z-index: -1;
+  animation: backgroundShift 20s ease-in-out infinite;
+}
+
+@keyframes backgroundShift {
+  0%, 100% { transform: translate(0, 0) scale(1); }
+  33% { transform: translate(-10px, -10px) scale(1.05); }
+  66% { transform: translate(10px, -5px) scale(0.95); }
 }
 
 * {
@@ -35,8 +69,245 @@ a {
   text-decoration: none;
 }
 
+/* 二次元可爱风格字体 */
+.anime-font {
+  font-family: 'Comic Sans MS', 'Arial Rounded MT Bold', 'Microsoft YaHei', sans-serif;
+  font-weight: 600;
+}
+
+/* 玻璃拟态效果 - 增强版 */
+.glass-morphism {
+  background: rgba(255, 255, 255, 0.25);
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
+  border: 1px solid rgba(255, 255, 255, 0.18);
+  border-radius: 20px;
+  box-shadow: 0 8px 32px rgba(255, 105, 180, 0.15);
+  transition: all 0.3s ease;
+}
+
+.glass-morphism:hover {
+  background: rgba(255, 255, 255, 0.35);
+  box-shadow: 0 12px 40px rgba(255, 105, 180, 0.25);
+}
+
+/* 樱花飘落动画 */
+.sakura-petal {
+  position: fixed;
+  width: 15px;
+  height: 15px;
+  background: radial-gradient(circle, #ff69b4 0%, #ffc0cb 70%, transparent 100%);
+  border-radius: 50% 0 50% 50%;
+  pointer-events: none;
+  z-index: 9999;
+  animation: sakuraFall linear infinite;
+}
+
+@keyframes sakuraFall {
+  0% {
+    transform: translateY(-100vh) rotate(0deg);
+    opacity: 1;
+  }
+  100% {
+    transform: translateY(100vh) rotate(360deg);
+    opacity: 0;
+  }
+}
+
+/* 爱心粒子动画 */
+.heart-particle {
+  position: fixed;
+  width: 20px;
+  height: 18px;
+  pointer-events: none;
+  z-index: 9998;
+  animation: heartFloat 3s ease-out forwards;
+}
+
+.heart-particle::before,
+.heart-particle::after {
+  content: '';
+  position: absolute;
+  width: 12px;
+  height: 18px;
+  background: linear-gradient(45deg, #ff69b4, #d63384);
+  border-radius: 12px 12px 0 0;
+  transform: rotate(-45deg);
+  transform-origin: 0 100%;
+}
+
+.heart-particle::after {
+  left: 12px;
+  transform: rotate(45deg);
+  transform-origin: 100% 100%;
+}
+
+@keyframes heartFloat {
+  0% {
+    transform: translateY(0) scale(0.5);
+    opacity: 1;
+  }
+  50% {
+    transform: translateY(-30px) scale(1);
+    opacity: 0.8;
+  }
+  100% {
+    transform: translateY(-60px) scale(0.3);
+    opacity: 0;
+  }
+}
+
+/* 可爱的按钮样式 */
+.cute-button {
+  background: linear-gradient(135deg, var(--gradient-start), var(--gradient-end));
+  border: none;
+  border-radius: 25px;
+  padding: 12px 24px;
+  color: white;
+  font-weight: 600;
+  font-size: 16px;
+  cursor: pointer;
+  transition: all 0.3s ease;
+  box-shadow: 0 4px 15px rgba(255, 105, 180, 0.3);
+  position: relative;
+  overflow: hidden;
+}
+
+.cute-button::before {
+  content: '';
+  position: absolute;
+  top: 0;
+  left: -100%;
+  width: 100%;
+  height: 100%;
+  background: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.3), transparent);
+  transition: left 0.5s;
+}
+
+.cute-button:hover::before {
+  left: 100%;
+}
+
+.cute-button:hover {
+  transform: translateY(-2px);
+  box-shadow: 0 6px 20px rgba(255, 105, 180, 0.4);
+}
+
+.cute-button:active {
+  transform: translateY(0);
+}
+
+/* 圆角卡片 */
+.rounded-card {
+  border-radius: 25px;
+  overflow: hidden;
+  transition: all 0.3s ease;
+}
+
+.rounded-card:hover {
+  transform: translateY(-5px);
+  box-shadow: 0 15px 35px rgba(255, 105, 180, 0.2);
+}
+
+/* 旧浏览器降级方案 */
+@supports not (backdrop-filter: blur(10px)) {
+  .glass-morphism {
+    background: rgba(255, 192, 203, 0.8);
+    border: 1px solid rgba(255, 105, 180, 0.3);
+  }
+}
+
 @media (prefers-color-scheme: dark) {
   html {
     color-scheme: dark;
+  }
+  
+  body {
+    background: linear-gradient(135deg, #1a1a2e 0%, #16213e 50%, #0f3460 100%);
+  }
+  
+  body::before {
+    background-image: 
+      radial-gradient(circle at 20% 80%, rgba(214, 51, 132, 0.1) 0%, transparent 50%),
+      radial-gradient(circle at 80% 20%, rgba(255, 105, 180, 0.1) 0%, transparent 50%),
+      radial-gradient(circle at 40% 40%, rgba(255, 192, 203, 0.1) 0%, transparent 50%);
+  }
+  
+  .glass-morphism {
+    background: rgba(0, 0, 0, 0.25);
+    border: 1px solid rgba(255, 255, 255, 0.1);
+  }
+  
+  @supports not (backdrop-filter: blur(10px)) {
+    .glass-morphism {
+      background: rgba(26, 26, 46, 0.8);
+      border: 1px solid rgba(214, 51, 132, 0.3);
+    }
+  }
+}
+
+/* 响应式布局 */
+@media (max-width: 640px) {
+  .container {
+    padding-left: 1rem;
+    padding-right: 1rem;
+  }
+  
+  .glass-morphism {
+    padding: 1rem;
+    backdrop-filter: blur(8px);
+  }
+  
+  .cute-button {
+    padding: 0.5rem 1rem;
+    font-size: 0.875rem;
+  }
+  
+  .sakura-petal {
+    width: 8px;
+    height: 8px;
+  }
+  
+  .heart-particle {
+    width: 12px;
+    height: 12px;
+  }
+  
+  .rounded-card {
+    padding: 1rem;
+  }
+  
+  .anime-font {
+    font-size: 1.5rem;
+  }
+}
+
+/* 平板端适配 */
+@media (min-width: 641px) and (max-width: 1024px) {
+  .container {
+    max-width: 768px;
+  }
+  
+  .glass-morphism {
+    padding: 1.5rem;
+  }
+  
+  .rounded-card {
+    padding: 1.5rem;
+  }
+}
+
+/* 桌面端适配 */
+@media (min-width: 1025px) {
+  .container {
+    max-width: 1200px;
+  }
+  
+  .glass-morphism {
+    padding: 2rem;
+  }
+  
+  .rounded-card {
+    padding: 2rem;
   }
 }
