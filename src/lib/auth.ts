@@ -3,6 +3,7 @@
  * 处理JWT认证、用户登录状态管理等
  */
 
+import { User } from '@/contexts/AuthContext';
 import { STORAGE_KEYS } from '@/utils/constants';
 
 /**
@@ -47,7 +48,7 @@ export class AuthService {
   /**
    * 存储用户信息
    */
-  static setUserInfo(userInfo: any): void {
+  static setUserInfo(userInfo: User): void {
     if (typeof window !== 'undefined') {
       localStorage.setItem(STORAGE_KEYS.USER_INFO, JSON.stringify(userInfo));
     }
@@ -158,7 +159,7 @@ export const authMiddleware = {
   /**
    * 保护路由，需要登录才能访问
    */
-  requireAuth: (callback: Function) => {
+  requireAuth: (callback: () => void) => {
     if (AuthService.isAuthenticated()) {
       return callback();
     } else {
@@ -173,7 +174,7 @@ export const authMiddleware = {
   /**
    * 游客路由，已登录用户不能访问
    */
-  requireGuest: (callback: Function) => {
+  requireGuest: (callback: () => void) => {
     if (!AuthService.isAuthenticated()) {
       return callback();
     } else {

@@ -6,7 +6,6 @@
 'use client';
 
 import { useState } from 'react';
-import { API_ENDPOINTS } from '@/utils/constants';
 
 interface LikeButtonProps {
   postId: string;
@@ -30,7 +29,7 @@ export default function LikeButton({
       const newCount = newLiked ? count + 1 : count - 1;
       
       // 调用API进行点赞/取消点赞
-      const response = await fetch(API_ENDPOINTS.INTERACTIONS, {
+      const response = await fetch('/api/interactions', {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',

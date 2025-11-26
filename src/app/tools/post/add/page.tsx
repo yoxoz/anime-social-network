@@ -4,16 +4,16 @@ import { useState, useEffect } from 'react';
 import { useRouter } from 'next/navigation';
 import { useAuth } from '@/hooks/useAuth';
 import { AuthService } from '@/lib/auth';
-import { ImageViewerModal } from '@/components/modals/ImageViewerModal';
-import { useImageViewer } from '@/hooks/useImageViewer';
+import { ThumbnailWithModal } from '@/components/modals/ThumbnailWithModal';
+import { POST_CATEGORIES } from '@/utils/constants';
 
 /**
- * 图片上传状态类型定义
+ * 上传状态接口定义
  */
 interface UploadStatus {
   uploading: boolean;
   progress: number;
-  message?: string;
+  message: string;
 }
 
 /**
@@ -30,29 +30,39 @@ interface ImageInfo {
 }
 
 /**
+ * 表单数据接口定义
+ */
+interface FormItems {
+  uu: string;
+  class: string;
+  title: string;
+  content: string;
+  value: string;
+  images: ImageInfo[];
+}
+
+/**
  * 添加作品页面组件
- * 提供表单界面用于创建新的作品记录
- * 集成GitHub + jsDelivr图床功能
+ * 仿照黑名单add页面的设计模式，支持图片上传和预览功能
  */
 export default function AddPostPage() {
   const router = useRouter();
   const { user } = useAuth(); // 获取用户认证信息
-  const [formItems, setFormItems] = useState({
-    uu: '',
-    title: '',
-    content: '',
-    images: [] as ImageInfo[], // 存储图片信息对象数组
-    class: '',
-    value: ''
-  });
   const [loading, setLoading] = useState(false);
   const [uploadStatus, setUploadStatus] = useState<UploadStatus>({
     uploading: false,
-    progress: 0
+    progress: 0,
+    message: ''
   });
   
-  // 使用图片查看器hook管理状态
-  const { isOpen: imageViewerOpen, currentImageUrl, openImageViewer, closeImageViewer } = useImageViewer();
+  const [formItems, setFormItems] = useState<FormItems>({
+    uu: '',
+    class: '',
+    title: '',
+    content: '',
+    value: '',
+    images: []
+  });
 
   /**
    * 组件卸载时清理所有本地预览URL
@@ -154,7 +164,7 @@ export default function AddPostPage() {
 
       // 3秒后清除上传状态
       setTimeout(() => {
-        setUploadStatus({ uploading: false, progress: 0 });
+        setUploadStatus({ uploading: false, progress: 0, message: '' });
       }, 3000);
 
     } catch (error) {
@@ -167,7 +177,7 @@ export default function AddPostPage() {
 
       // 5秒后清除错误信息
       setTimeout(() => {
-        setUploadStatus({ uploading: false, progress: 0 });
+        setUploadStatus({ uploading: false, progress: 0, message: '' });
       }, 5000);
     }
   };
@@ -201,7 +211,7 @@ export default function AddPostPage() {
     const token = AuthService.getAccessToken();
     if (!token || !user) {
       alert('请先登录后再提交作品');
-      router.push('/auth/login');
+      router.push('/login');
       return;
     }
     
@@ -286,12 +296,11 @@ export default function AddPostPage() {
                   className="w-full px-4 py-3 border border-gray-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-pink-300"
                 >
                   <option value="">请选择分类</option>
-                  <option value="插画">插画</option>
-                  <option value="漫画">漫画</option>
-                  <option value="动画">动画</option>
-                  <option value="设计">设计</option>
-                  <option value="摄影">摄影</option>
-                  <option value="其他">其他</option>
+                  {POST_CATEGORIES.map(category => (
+                    <option key={category.value} value={category.value}>
+                      {category.label}
+                    </option>
+                  ))}
                 </select>
               </div>
             </div>
@@ -397,18 +406,18 @@ export default function AddPostPage() {
                       <div key={index} className="relative group">
                         {/* 本地预览优先显示，同时等待CDN可用 */}
                         {imageInfo.localPreview ? (
-                          <img 
-                            src={imageInfo.localPreview} 
-                            alt="本地预览" 
+                          <ThumbnailWithModal
+                            imageUrl={imageInfo.localPreview}
+                            alt="本地预览"
                             className="w-full h-32 object-cover rounded-lg border-2 border-gray-200 hover:border-pink-300 transition-colors cursor-pointer"
-                            onClick={() => openImageViewer(imageInfo.localPreview || imageInfo.url)}
+                            thumbnailClassName="w-full h-32 object-cover rounded-lg"
                           />
                         ) : imageInfo.url ? (
-                          <img 
-                            src={imageInfo.url} 
-                            alt="CDN图片" 
+                          <ThumbnailWithModal
+                            imageUrl={imageInfo.url}
+                            alt="CDN图片"
                             className="w-full h-32 object-cover rounded-lg border-2 border-gray-200 hover:border-pink-300 transition-colors cursor-pointer"
-                            onClick={() => openImageViewer(imageInfo.url)}
+                            thumbnailClassName="w-full h-32 object-cover rounded-lg"
                           />
                         ) : (
                           <div className="w-full h-32 flex items-center justify-center bg-gray-100 rounded-lg border-2 border-dashed border-gray-300">
@@ -450,13 +459,6 @@ export default function AddPostPage() {
           </form>
         </div>
       </div>
-      
-      {/* 图片查看器模态框 */}
-      <ImageViewerModal
-        isOpen={imageViewerOpen}
-        imageUrl={currentImageUrl}
-        onClose={closeImageViewer}
-      />
     </div>
   );
 }

@@ -6,7 +6,7 @@
 'use client';
 
 import { useState } from 'react';
-import { useAuth } from '@/hooks/useAuth';
+import { useAuth } from '@/contexts/AuthContext';
 import { useRouter } from 'next/navigation';
 
 interface LoginFormProps {
@@ -39,30 +39,6 @@ export default function LoginForm({ onSuccess }: LoginFormProps) {
       }));
     }
   };
-
-  const validateForm = () => {
-    const newErrors: Record<string, string> = {};
-    
-    if (!formData.uu.trim()) {
-      newErrors.uu = '请输入UU号';
-    } else {
-      // 验证UU号格式（5-12位数字）
-      const uuRegex = /^\d{5,12}$/;
-      if (!uuRegex.test(formData.uu)) {
-        newErrors.uu = 'UU号格式不正确，请输入5-12位数字';
-      }
-    }
-    
-    if (!formData.password) {
-      newErrors.password = '请输入密码';
-    } else if (formData.password.length < 6) {
-      newErrors.password = '密码长度至少6位';
-    }
-    
-    setErrors(newErrors);
-    return Object.keys(newErrors).length === 0;
-  };
-
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     
@@ -74,8 +50,8 @@ export default function LoginForm({ onSuccess }: LoginFormProps) {
     
     if (!formData.uu.trim()) {
       validationErrors.uu = '请输入UU号';
-    } else if (!/^\d{5,12}$/.test(formData.uu)) {
-      validationErrors.uu = 'UU号格式不正确（5-12位数字）';
+    } else if (!/^\d{8}$/.test(formData.uu)) {
+      validationErrors.uu = 'UU号只能是8位数字';
     }
     
     if (!formData.password) {
@@ -93,38 +69,28 @@ export default function LoginForm({ onSuccess }: LoginFormProps) {
     
     try {
       console.log('Attempting login with UU:', formData.uu);
-      const result = await login({
-        uu: formData.uu.trim(),
-        password: formData.password
-      });
+      // 修复：login函数需要2个单独参数，不是对象
+      const success = await login(formData.uu.trim(), formData.password);
       
-      console.log('Login result:', { success: result.success, hasError: !!result.error });
+      console.log('Login result:', { success });
       
-      if (result.success) {
+      if (success) {
         console.log('Login successful, calling onSuccess');
         setErrors({});
         // 显示成功提示
         setTimeout(() => {
-          console.log('Attempting navigation, onSuccess exists:', !!onSuccess);
-          // 优先使用onSuccess回调，如果没有则使用router跳转
+          console.log('Calling onSuccess callback');
+          // 统一使用父组件传递的onSuccess回调进行重定向
           if (onSuccess) {
-            console.log('Calling onSuccess callback');
             onSuccess();
           } else {
-            console.log('Using router.push to /feed');
-            // 使用window.location.href作为备选方案
-            try {
-              router.push('/feed');
-            } catch (error) {
-              console.error('Router push failed:', error);
-              window.location.href = '/feed';
-            }
+            // 如果父组件没有提供onSuccess回调，使用默认重定向
+            router.push('/');
           }
-          console.log('Navigation call completed');
         }, 1000);
       } else {
-        console.log('Login failed with error:', result.error);
-        setErrors({ submit: result.error || '登录失败，请重试' });
+        console.log('Login failed');
+        setErrors({ submit: '登录失败，请检查UU号和密码' });
       }
     } catch (error) {
       console.error('Login error caught:', error);

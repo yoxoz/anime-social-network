@@ -4,8 +4,7 @@ import { useState, useEffect } from 'react';
 import { useRouter } from 'next/navigation';
 import { useAuth } from '@/hooks/useAuth';
 import { AuthService } from '@/lib/auth';
-import { ImageViewerModal } from '@/components/modals/ImageViewerModal';
-import { useImageViewer } from '@/hooks/useImageViewer';
+import { ThumbnailWithModal } from '@/components/modals/ThumbnailWithModal';
 
 /**
  * 图片上传状态类型定义
@@ -48,8 +47,7 @@ export default function AddBlacklistRecordPage() {
     progress: 0
   });
   
-  // 使用图片查看器hook管理状态
-  const { isOpen: imageViewerOpen, currentImageUrl, openImageViewer, closeImageViewer } = useImageViewer();
+
 
   // 组件卸载时清理所有本地预览URL
   useEffect(() => {
@@ -190,10 +188,9 @@ export default function AddBlacklistRecordPage() {
     e.preventDefault();
     
     // 检查用户是否已登录
-    const token = AuthService.getAccessToken();
-    if (!token || !user) {
+    const user = AuthService.getUserInfo()?.user;
+    if (!user) {
       alert('请先登录后再提交黑名单记录');
-      router.push('/auth/login');
       return;
     }
     
@@ -208,7 +205,7 @@ export default function AddBlacklistRecordPage() {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
-          'Authorization': `Bearer ${token}` // 添加认证头
+          'Authorization': `Bearer ${user.token}` // 添加认证头
         },
         body: JSON.stringify({
           ...formItems,
@@ -367,18 +364,18 @@ export default function AddBlacklistRecordPage() {
                       <div key={index} className="relative group">
                         {/* 本地预览优先显示，同时等待CDN可用 */}
                         {imageInfo.localPreview ? (
-                          <img 
-                            src={imageInfo.localPreview} 
+                          <ThumbnailWithModal 
+                            imageUrl={imageInfo.localPreview} 
                             alt="本地预览" 
                             className="w-full h-32 object-cover rounded-lg border-2 border-gray-200 hover:border-pink-300 transition-colors cursor-pointer"
-                            onClick={() => openImageViewer(imageInfo.localPreview || imageInfo.url)}
+                            thumbnailClassName="w-full h-32 object-cover rounded-lg"
                           />
                         ) : imageInfo.url ? (
-                          <img 
-                            src={imageInfo.url} 
+                          <ThumbnailWithModal 
+                            imageUrl={imageInfo.url} 
                             alt="CDN图片" 
                             className="w-full h-32 object-cover rounded-lg border-2 border-gray-200 hover:border-pink-300 transition-colors cursor-pointer"
-                            onClick={() => openImageViewer(imageInfo.url)}
+                            thumbnailClassName="w-full h-32 object-cover rounded-lg"
                           />
                         ) : (
                           <div className="w-full h-32 flex items-center justify-center bg-gray-100 rounded-lg border-2 border-dashed border-gray-300">
@@ -421,12 +418,7 @@ export default function AddBlacklistRecordPage() {
         </div>
       </div>
       
-      {/* 图片查看器模态框 */}
-      <ImageViewerModal
-        isOpen={imageViewerOpen}
-        imageUrl={currentImageUrl}
-        onClose={closeImageViewer}
-      />
+
     </div>
   );
 }

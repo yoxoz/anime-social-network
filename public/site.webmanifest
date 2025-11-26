@@ -1,0 +1,22 @@
+{
+  "name": "UU美化圈",
+  "short_name": "UU美化圈",
+  "description": "二次元可爱风格的网站",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#ffeef8",
+  "theme_color": "#ff69b4",
+  "orientation": "portrait-primary",
+  "icons": [
+    {
+      "src": "/logo1.png",
+      "sizes": "192x192",
+      "type": "image/png"
+    },
+    {
+      "src": "/logo2.png",
+      "sizes": "512x512",
+      "type": "image/png"
+    }
+  ]
+}

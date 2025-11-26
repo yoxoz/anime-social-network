@@ -7,7 +7,7 @@
 'use client';
 
 import { useState, useEffect } from 'react';
-import { useAuth } from '@/hooks/useAuth';
+import { useAuth } from '@/contexts/AuthContext';
 import { motion } from 'framer-motion';
 
 interface RegisterFormProps {
@@ -145,24 +145,29 @@ export default function RegisterForm({ onSuccess, onSwitchToLogin }: RegisterFor
     setIsLoading(true);
     
     try {
-      const result = await register({
+      const success = await register({
         qq: formData.qq,
         password: formData.password,
         nickname: formData.nickname,
         inviteUu: formData.inviteUu
       });
       
-      if (result.success && result.user) {
-        // 注册成功，保存UU号用于显示
-        setRegisteredUU(result.user.uu);
-        setErrors({});
-        
-        // 3秒后自动跳转到登录或执行成功回调
-        setTimeout(() => {
-          onSuccess?.();
-        }, 3000);
+      if (success) {
+        // 注册成功，从上下文中获取用户信息
+        const { user } = useAuth();
+        if (user) {
+          setRegisteredUU(user.uu);
+          setErrors({});
+          
+          // 3秒后自动跳转到登录或执行成功回调
+          setTimeout(() => {
+            onSuccess?.();
+          }, 3000);
+        } else {
+          setErrors({ submit: '注册成功但无法获取用户信息' });
+        }
       } else {
-        setErrors({ submit: result.error || '注册失败' });
+        setErrors({ submit: '注册失败，请检查输入信息' });
       }
     } catch (error) {
       setErrors({ submit: '网络错误，请稍后重试' });

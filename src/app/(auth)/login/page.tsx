@@ -24,7 +24,7 @@ const LoginForm = dynamic(() => import('@/components/forms/LoginForm'), {
 export default function LoginPage() {
   const router = useRouter();
   const handleLoginSuccess = () => {
-    router.push('/page');
+    router.push('/');
   };
 
   return (

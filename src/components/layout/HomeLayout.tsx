@@ -9,7 +9,6 @@
 import { useState, useEffect } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import PostCard from '@/components/post/PostCard';
-import CategorySidebar from '@/components/layout/CategorySidebar';
 import LoadingSpinner from '@/components/ui/LoadingSpinner';
 import { useAuth } from '@/contexts/AuthContext';
 
@@ -166,35 +165,114 @@ export default function HomeLayout() {
     loadPosts();
   }, [selectedCategory]);
 
+  /**
+   * 从API获取帖子数据
+   * @param {boolean} loadMore - 是否加载更多
+   */
   const loadPosts = async (loadMore = false) => {
     try {
       setLoading(true);
-      // 模拟API调用延迟
-      await new Promise(resolve => setTimeout(resolve, 800));
       
-      // 筛选帖子
-      let filteredPosts = mockPosts;
+      // 构建API请求URL
+      const params = new URLSearchParams({
+        page: page.toString(),
+        limit: '10'
+      });
+      
       if (selectedCategory !== 'all') {
-        filteredPosts = mockPosts.filter(post => post.category === selectedCategory);
+        params.append('category', selectedCategory);
       }
       
-      // 模拟分页
-      const startIndex = (page - 1) * 3;
-      const endIndex = startIndex + 3;
-      const newPosts = filteredPosts.slice(startIndex, endIndex);
+      const response = await fetch(`/api/posts?${params.toString()}`);
+      
+      if (!response.ok) {
+        throw new Error(`HTTP error! status: ${response.status}`);
+      }
+      
+      const data = await response.json();
+      
+      // 转换API数据格式为前端需要的格式
+      const formattedPosts = data.posts.map((post: any) => ({
+        id: post.id,
+        title: post.title,
+        content: post.content,
+        images: post.images || [],
+        author: {
+          id: post.user_id,
+          username: post.username || '匿名用户',
+          avatar: post.avatar_url || '/default-avatar.svg'
+        },
+        category: post.category || 'general',
+        likes: post.likes_count || 0,
+        isLiked: post.is_liked || false,
+        isFavorited: post.is_favorited || false,
+        createdAt: formatDate(post.created_at),
+        tags: post.tags || []
+      }));
       
       if (loadMore) {
-        setPosts(prev => [...prev, ...newPosts]);
+        setPosts(prev => [...prev, ...formattedPosts]);
       } else {
-        setPosts(newPosts);
+        setPosts(formattedPosts);
       }
       
-      setHasMore(endIndex < filteredPosts.length);
+      setHasMore(data.hasMore || false);
     } catch (error) {
       console.error('Failed to load posts:', error);
+      // 如果API调用失败，回退到模拟数据
+      console.log('使用模拟数据作为回退方案');
+      loadMockPosts(loadMore);
     } finally {
       setLoading(false);
     }
+  };
+
+  /**
+   * 加载模拟数据作为回退方案
+   * @param {boolean} loadMore - 是否加载更多
+   */
+  const loadMockPosts = async (loadMore = false) => {
+    // 筛选帖子
+    let filteredPosts = mockPosts;
+    if (selectedCategory !== 'all') {
+      filteredPosts = mockPosts.filter(post => post.category === selectedCategory);
+    }
+    
+    // 模拟分页
+    const startIndex = (page - 1) * 3;
+    const endIndex = startIndex + 3;
+    const newPosts = filteredPosts.slice(startIndex, endIndex);
+    
+    if (loadMore) {
+      setPosts(prev => [...prev, ...newPosts]);
+    } else {
+      setPosts(newPosts);
+    }
+    
+    setHasMore(endIndex < filteredPosts.length);
+  };
+
+  /**
+   * 格式化日期
+   * @param {string} dateString - 日期字符串
+   * @returns {string} 格式化后的日期
+   */
+  const formatDate = (dateString: string): string => {
+    if (!dateString) return '刚刚';
+    
+    const date = new Date(dateString);
+    const now = new Date();
+    const diffMs = now.getTime() - date.getTime();
+    const diffMins = Math.floor(diffMs / (1000 * 60));
+    const diffHours = Math.floor(diffMs / (1000 * 60 * 60));
+    const diffDays = Math.floor(diffMs / (1000 * 60 * 60 * 24));
+    
+    if (diffMins < 1) return '刚刚';
+    if (diffMins < 60) return `${diffMins}分钟前`;
+    if (diffHours < 24) return `${diffHours}小时前`;
+    if (diffDays < 7) return `${diffDays}天前`;
+    
+    return date.toLocaleDateString('zh-CN');
   };
 
   const handleCategorySelect = (categoryId: string) => {
@@ -386,14 +464,6 @@ export default function HomeLayout() {
             )}
           </div>
         </main>
-
-        {/* 右侧分类侧边栏 */}
-        <aside className="category-sidebar">
-          <CategorySidebar
-            selectedCategory={selectedCategory}
-            onCategorySelect={handleCategorySelect}
-          />
-        </aside>
       </div>
 
       <style jsx>{`

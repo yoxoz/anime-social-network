@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { query } from '@/lib/database';
+import { BlacklistRepository } from '@/lib/database-new';
 
 /**
  * 图片信息接口定义
@@ -19,17 +19,15 @@ interface ImageInfo {
  */
 export async function GET(
   request: NextRequest,
-  { params }: { params: { id: string } }
+  { params }: { params: Promise<{ id: string }> }
 ) {
   try {
-    const { id } = params;
+    const resolvedParams = await params;
+    const { id } = resolvedParams;
 
-    const records = await query(
-      'SELECT * FROM blacklist_records WHERE id = ?',
-      [id]
-    );
+    const record = await BlacklistRepository.findById(id);
 
-    if (records.length === 0) {
+    if (!record) {
       return NextResponse.json(
         { success: false, message: '黑名单记录不存在' },
         { status: 404 }
@@ -38,7 +36,7 @@ export async function GET(
 
     return NextResponse.json({
       success: true,
-      data: records[0]
+      data: record
     });
   } catch (error) {
     console.error('[Blacklist API] Get record error:', error);
@@ -55,20 +53,18 @@ export async function GET(
  */
 export async function PUT(
   request: NextRequest,
-  { params }: { params: { id: string } }
+  { params }: { params: Promise<{ id: string }> }
 ) {
   try {
-    const { id } = params;
+    const resolvedParams = await params;
+    const { id } = resolvedParams;
     const body = await request.json();
     const { uu, qq, title, reason, evidence_images } = body;
 
     // 验证记录是否存在
-    const existingRecords = await query(
-      'SELECT id FROM blacklist_records WHERE id = ?',
-      [id]
-    );
+    const existingRecord = await BlacklistRepository.findById(id);
 
-    if (existingRecords.length === 0) {
+    if (!existingRecord) {
       return NextResponse.json(
         { success: false, message: '黑名单记录不存在' },
         { status: 404 }
@@ -110,14 +106,25 @@ export async function PUT(
       });
     }
 
+    // 构建更新数据
+    const updateData: any = {
+      uu: uu || null,
+      qq: qq || null,
+      title,
+      reason,
+      updated_at: new Date().toISOString()
+    };
+
+    if (processedImages.length > 0) {
+      updateData.evidence_images = JSON.stringify(processedImages);
+    }
+
     // 更新记录
-    await query(
-      `UPDATE blacklist_records 
-       SET uu = ?, qq = ?, title = ?, reason = ?, evidence_images = ?, updated_at = CURRENT_TIMESTAMP 
-       WHERE id = ?`,
-      [uu || null, qq || null, title, reason, 
-       processedImages.length > 0 ? JSON.stringify(processedImages) : null, id]
-    );
+    const updatedRecord = await BlacklistRepository.update(id, updateData);
+
+    if (!updatedRecord) {
+      throw new Error('黑名单记录更新失败');
+    }
 
     return NextResponse.json({
       success: true,
@@ -137,18 +144,16 @@ export async function PUT(
  */
 export async function DELETE(
   request: NextRequest,
-  { params }: { params: { id: string } }
+  { params }: { params: Promise<{ id: string }> }
 ) {
   try {
-    const { id } = params;
+    const resolvedParams = await params;
+    const { id } = resolvedParams;
 
     // 验证记录是否存在
-    const existingRecords = await query(
-      'SELECT id FROM blacklist_records WHERE id = ?',
-      [id]
-    );
+    const existingRecord = await BlacklistRepository.findById(id);
 
-    if (existingRecords.length === 0) {
+    if (!existingRecord) {
       return NextResponse.json(
         { success: false, message: '黑名单记录不存在' },
         { status: 404 }
@@ -156,7 +161,11 @@ export async function DELETE(
     }
 
     // 删除记录
-    await query('DELETE FROM blacklist_records WHERE id = ?', [id]);
+    const success = await BlacklistRepository.delete(id);
+
+    if (!success) {
+      throw new Error('黑名单记录删除失败');
+    }
 
     return NextResponse.json({
       success: true,

@@ -1,12 +1,13 @@
 import { NextRequest, NextResponse } from 'next/server';
 import bcrypt from 'bcryptjs';
-import { query, transaction } from '@/lib/database';
+import { UserRepository, UserSessionRepository } from '@/lib/database-new';
 import { generateToken } from '@/lib/auth';
 import { 
   ERROR_MESSAGES, 
   SUCCESS_MESSAGES, 
   LOG_MESSAGES 
 } from '@/utils/constants';
+import { applyPermissionMiddleware, PermissionPresets } from '@/lib/permission-middleware';
 
 /**
  * 用户注册API接口
@@ -29,7 +30,7 @@ import {
  *     "uu": "12345678",        // 自动生成的8位数UU号
  *     "qq": "123456789",       // 用户输入的QQ号
  *     "nickname": "昵称",
- *     "avatar": "/default-avatar.png",
+ *     "avatar": "/default-avatar.svg",
  *     "bio": null,
  *     "created_at": "2024-01-01T00:00:00.000Z"
  *   },
@@ -71,11 +72,8 @@ async function isUUNumberExists(uu: string): Promise<boolean> {
     return true; // 格式不正确视为已存在
   }
   
-  const existingUser = await query(
-    'SELECT id FROM users WHERE uu = ?',
-    [uu]
-  );
-  return existingUser.length > 0;
+  const existingUser = await UserRepository.findByUU(uu);
+  return existingUser !== null;
 }
 
 /**
@@ -113,150 +111,152 @@ async function generateUniqueUUNumber(): Promise<string> {
 }
 
 export async function POST(request: NextRequest) {
-  try {
-    const body = await request.json();
-    const { qq, password, nickname, inviteUu } = body;
+  // 使用自动路由检测进行权限验证
+  const middlewareResult = await applyPermissionMiddleware(request, PermissionPresets.autoDetect.basic);
+  
+  // 如果权限检查失败，返回错误响应
+  if (middlewareResult) {
+    return middlewareResult;
+  }
+    try {
+      const body = await request.json();
+      const { qq, password, nickname, inviteUu } = body;
 
-    // 验证必填字段
-    if (!qq || !password || !nickname) {
-      return NextResponse.json(
-        { error: ERROR_MESSAGES.MISSING_REQUIRED_FIELDS },
-        { status: 400 }
-      );
-    }
-
-    // 验证邀请人UU号（如果提供）
-    if (inviteUu) {
-        // 检查邀请人是否存在
-      const inviter = await query(
-        'SELECT id FROM users WHERE uu = ?',
-        [inviteUu]
-      );
-
-      if (inviter.length === 0) {
+      // 验证必填字段
+      if (!qq || !password || !nickname) {
         return NextResponse.json(
-          { error: ERROR_MESSAGES.INVALID_INVITER },
+          { error: ERROR_MESSAGES.MISSING_REQUIRED_FIELDS },
           { status: 400 }
         );
       }
-    }
 
-    // 验证QQ号格式（5-12位数字）
-    const qqRegex = /^\d{5,12}$/;
-    if (!qqRegex.test(qq)) {
-      return NextResponse.json(
-        { error: 'QQ号格式不正确，请输入5-12位数字' },
-        { status: 400 }
-      );
-    }
+      // 验证邀请人UU号（如果提供）
+      if (inviteUu) {
+          // 检查邀请人是否存在
+        const inviter = await UserRepository.findByUU(inviteUu);
 
-    // 验证密码强度
-    if (password.length < 6) {
-      return NextResponse.json(
-        { error: ERROR_MESSAGES.WEAK_PASSWORD },
-        { status: 400 }
-      );
-    }
+        if (!inviter) {
+          return NextResponse.json(
+            { error: ERROR_MESSAGES.INVALID_INVITER },
+            { status: 400 }
+          );
+        }
+      }
 
-    // 检查QQ号是否已存在
-    const existingUserByQQ = await query(
-      'SELECT id FROM users WHERE qq = ?',
-      [qq]
-    );
+      // 验证QQ号格式（5-12位数字）
+      const qqRegex = /^\d{5,12}$/;
+      if (!qqRegex.test(qq)) {
+        return NextResponse.json(
+          { error: 'QQ号格式不正确，请输入5-12位数字' },
+          { status: 400 }
+        );
+      }
 
-    if (existingUserByQQ.length > 0) {
-      return NextResponse.json(
-        { error: '该QQ号已被注册' },
-        { status: 409 }
-      );
-    }
+      // 验证密码强度
+      if (password.length < 6) {
+        return NextResponse.json(
+          { error: ERROR_MESSAGES.WEAK_PASSWORD },
+          { status: 400 }
+        );
+      }
 
-    // 生成唯一的UU号
-    const uu = await generateUniqueUUNumber();
+      // 检查QQ号是否已存在
+      const existingUserByQQ = await UserRepository.findByQQ(qq);
 
-    // 加密密码
-    const passwordHash = await bcrypt.hash(password, 12);
+      if (existingUserByQQ) {
+        return NextResponse.json(
+          { error: '该QQ号已被注册' },
+          { status: 409 }
+        );
+      }
 
-    // 创建新用户 - 使用数据库事务确保原子性操作
-    const result = await transaction(async (connection) => {
+      // 生成唯一的UU号
+      const uu = await generateUniqueUUNumber();
+
+      // 加密密码
+      const passwordHash = await bcrypt.hash(password, 12);
+
+      // 创建新用户 - 使用PostgreSQL事务确保原子性
       // 再次检查UU号是否已被使用（防止竞态条件）
-      const [finalCheckRows] = await connection.query(
-        'SELECT id FROM users WHERE uu = ?',
-        [uu]
-      );
+      const finalCheck = await UserRepository.findByUU(uu);
       
-      if ((finalCheckRows as any[]).length > 0) {
+      if (finalCheck) {
         // UU号已被使用，重新生成
         throw new Error('UU号冲突，请重新尝试注册');
       }
       
-      // 插入新用户
-      const [insertResult] = await connection.query(
-        `INSERT INTO users (uu, qq, password_hash, nickname, avatar, identity) 
-         VALUES (?, ?, ?, ?, ?, ?)`,
-        [uu, qq, passwordHash, nickname, '/default-avatar.png', '普通用户']
-      );
-    });
+      // 创建新用户
+      const newUser = await UserRepository.create({
+        uu,
+        qq,
+        password_hash: passwordHash,
+        nickname,
+        avatar: '/default-avatar.svg',
+        identity: '普通用户',
+        level: 1,
+        created_at: new Date().toISOString(),
+        updated_at: new Date().toISOString(),
+        last_login_at: new Date().toISOString()
+      });
 
-    // 如果有邀请人，增加邀请人的等级
-    if (inviteUu) {
-      await query(
-        'UPDATE users SET level = level + 1 WHERE uu = ?',
-        [inviteUu]
-      );
-    }
+      if (!newUser) {
+        throw new Error('用户创建失败');
+      }
 
-    // 获取新创建的用户信息
-    const newUser = await query(
-      'SELECT id, uu, qq, nickname, avatar, COALESCE(level, 0) as level, COALESCE(identity, "普通用户") as identity, created_at FROM users WHERE uu = ?',
-      [uu]
-    );
+      const user = newUser;
 
-    if (newUser.length === 0) {
+      // 如果有邀请人，增加邀请人的等级
+      if (inviteUu) {
+        // 先获取邀请人的当前等级
+        const inviter = await UserRepository.findByUU(inviteUu);
+        
+        if (inviter) {
+          const currentLevel = inviter.level || 0;
+          await UserRepository.update(inviter.id, { level: currentLevel + 1 });
+        }
+      }
+
+      // 生成JWT令牌
+      const token = generateToken({
+        userId: user.id,
+        uu: user.uu,
+        qq: user.qq,
+        userLevel: user.level || 0,      // 用户等级（默认0）
+        userIdentity: user.identity || '普通用户'  // 用户身份（默认'普通用户'）
+      });
+
+      // 创建用户会话记录（90天过期时间）
+      const expiresAt = new Date();
+      expiresAt.setDate(expiresAt.getDate() + 90); // 90天后过期
+      
+      await UserSessionRepository.create({
+        user_id: user.id,
+        uu: user.uu,
+        token_hash: token,
+        expires_at: expiresAt.toISOString()
+      });
+
+      // 返回成功响应
+      return NextResponse.json({
+        message: SUCCESS_MESSAGES.REGISTER_SUCCESS,
+        user: {
+          id: user.id,
+          uu: user.uu,
+          qq: user.qq,
+          nickname: user.nickname,
+          avatar: user.avatar,
+          level: user.level || 0,
+          identity: user.identity || '普通用户',
+          created_at: user.created_at
+        },
+        token
+      }, { status: 201 });
+
+    } catch (error) {
+      console.error(LOG_MESSAGES.API_ERROR.REGISTER, error);
       return NextResponse.json(
-        { error: ERROR_MESSAGES.USER_CREATION_FAILED },
+        { error: ERROR_MESSAGES.INTERNAL_SERVER_ERROR },
         { status: 500 }
       );
     }
-
-    const user = newUser[0];
-
-    // 生成JWT令牌
-    const token = generateToken({
-      userId: user.id,
-      uu: user.uu,
-      qq: user.qq,
-      userLevel: user.level || 0,      // 用户等级（默认0）
-      userIdentity: user.identity || '普通用户'  // 用户身份（默认'普通用户'）
-    });
-
-    // 创建用户会话记录（90天过期时间）
-    await query(
-      'INSERT INTO user_sessions (user_id, uu, token_hash, expires_at) VALUES (?, ?, ?, DATE_ADD(NOW(), INTERVAL 90 DAY))',
-      [user.id, user.uu, token]
-    );
-
-    // 返回成功响应
-    return NextResponse.json({
-      message: SUCCESS_MESSAGES.REGISTER_SUCCESS,
-      user: {
-        id: user.id,
-        uu: user.uu,
-        qq: user.qq,
-        nickname: user.nickname,
-        avatar: user.avatar,
-        level: user.level || 0,
-        identity: user.identity || '普通用户',
-        created_at: user.created_at
-      },
-      token
-    }, { status: 201 });
-
-  } catch (error) {
-    console.error(LOG_MESSAGES.API_ERROR.REGISTER, error);
-    return NextResponse.json(
-      { error: ERROR_MESSAGES.INTERNAL_SERVER_ERROR },
-      { status: 500 }
-    );
   }
-}

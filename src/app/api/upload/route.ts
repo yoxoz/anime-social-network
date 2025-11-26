@@ -5,8 +5,17 @@
  */
 
 import { NextRequest, NextResponse } from 'next/server';
+import { applyPermissionMiddleware, PermissionPresets } from '@/lib/permission-middleware';
 
 export async function POST(request: NextRequest) {
+  // 使用自动路由检测进行权限验证
+  const middlewareResult = await applyPermissionMiddleware(request, PermissionPresets.autoDetect.basic);
+  
+  // 如果权限检查失败，返回错误响应
+  if (middlewareResult) {
+    return middlewareResult;
+  }
+  
   try {
     const formData = await request.formData();
     const file = formData.get('file') as File;

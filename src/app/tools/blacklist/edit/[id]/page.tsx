@@ -2,8 +2,7 @@
 
 import { useState, useEffect } from 'react';
 import { useRouter, useParams } from 'next/navigation';
-import { ImageViewerModal } from '@/components/modals/ImageViewerModal';
-import { useImageViewer } from '@/hooks/useImageViewer';
+import { ThumbnailWithModal } from '@/components/modals/ThumbnailWithModal';
 
 // 图片信息类型定义
 interface ImageInfo {
@@ -44,8 +43,6 @@ export default function EditBlacklistRecordPage() {
     evidence_images: [] as (string | ImageInfo)[]
   });
   
-  // 使用图片查看器hook管理状态
-  const { isOpen: imageViewerOpen, currentImageUrl, openImageViewer, closeImageViewer } = useImageViewer();
   const [loading, setLoading] = useState(false);
   const [recordLoading, setRecordLoading] = useState(true);
 
@@ -262,16 +259,8 @@ export default function EditBlacklistRecordPage() {
     );
   }
 
-  // 使用通用的图片查看器组件
-
   return (
     <div className="min-h-screen bg-gradient-to-br from-pink-50 to-purple-100 p-4">
-      {/* 通用图片预览模态框 */}
-      <ImageViewerModal
-        isOpen={imageViewerOpen}
-        imageUrl={currentImageUrl}
-        onClose={closeImageViewer}
-      />
       <div className="max-w-4xl mx-auto">
         {/* 页面标题 */}
         <div className="mb-8">
@@ -368,13 +357,16 @@ export default function EditBlacklistRecordPage() {
                     {formData.evidence_images.map((image, index) => {
                       // 兼容新旧格式：新格式为对象包含url字段，旧格式为字符串URL
                       const imageUrl = typeof image === 'string' ? image : image.url || image.img;
+                      
+                      // 如果imageUrl是undefined，使用一个默认的占位图片
+                      const safeImageUrl = imageUrl || '/default-avatar.svg';
+                      
                       return (
                         <div key={index} className="relative group">
-                          <img
-                            src={imageUrl}
+                          <ThumbnailWithModal
+                            imageUrl={safeImageUrl}
                             alt={`证据图片 ${index + 1}`}
                             className="w-full h-24 object-cover rounded-lg cursor-pointer hover:opacity-90 transition-opacity"
-                            onClick={() => openImageViewer(imageUrl)}
                           />
                           <button
                             type="button"

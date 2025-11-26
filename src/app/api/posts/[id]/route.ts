@@ -5,53 +5,45 @@
  */
 
 import { NextRequest, NextResponse } from 'next/server';
-import { connectToDatabase } from '@/lib/database';
+import { PostRepository } from '@/lib/database-new';
 import { verifyToken } from '@/lib/auth';
 import { Post, UpdatePostRequest } from '@/types/post';
+import { applyPermissionMiddleware, PermissionPresets } from '@/lib/permission-middleware';
 
 export async function GET(
   request: NextRequest,
-  { params }: { params: { id: string } }
+  { params }: { params: Promise<{ id: string }> }
 ) {
+  // 使用自动路由检测进行权限验证
+  const middlewareResult = await applyPermissionMiddleware(request, PermissionPresets.autoDetect.basic);
+  
+  // 如果权限检查失败，返回错误响应
+  if (middlewareResult) {
+    return middlewareResult;
+  }
+  
   try {
-    const { id } = params;
+    const resolvedParams = await params;
+    const { id } = resolvedParams;
     
     if (!id) {
       return NextResponse.json({ error: '帖子ID不能为空' }, { status: 400 });
     }
     
-    const connection = await connectToDatabase();
+    // 获取帖子详情（支持UUID字符串格式）
+    const post = await PostRepository.getPostById(id);
     
-    // 获取帖子详情
-    const [rows] = await connection.execute(
-      'SELECT * FROM posts WHERE id = ?',
-      [id]
-    );
-    
-    await connection.end();
-    
-    const posts = rows as any[];
-    if (posts.length === 0) {
-      return NextResponse.json({ error: '帖子不存在' }, { status: 404 });
+    if (!post) {
+      return NextResponse.json({ 
+        success: false, 
+        message: '帖子不存在' 
+      }, { status: 404 });
     }
     
-    const post = posts[0];
-    const postData: Post = {
-      id: post.id,
-      user_id: post.user_id,
-      uu: post.uu,
-      title: post.title,
-      content: post.content,
-      images: post.images ? JSON.parse(post.images) : [],
-      class: post.class,
-      value: post.value,
-      comments_count: post.comments_count,
-      favorites_count: post.favorites_count,
-      created_at: post.created_at,
-      owner_count: post.owner_count
-    };
-    
-    return NextResponse.json(postData);
+    return NextResponse.json({ 
+      success: true, 
+      data: post 
+    });
   } catch (error) {
     console.error('[Posts API] Get post error:', error);
     return NextResponse.json({ error: '获取帖子详情失败' }, { status: 500 });
@@ -60,119 +52,86 @@ export async function GET(
 
 export async function PUT(
   request: NextRequest,
-  { params }: { params: { id: string } }
+  { params }: { params: Promise<{ id: string }> }
 ) {
+  // 使用自动路由检测进行权限验证
+  const middlewareResult = await applyPermissionMiddleware(request, PermissionPresets.autoDetect.basic);
+  
+  // 如果权限检查失败，返回错误响应
+  if (middlewareResult) {
+    return middlewareResult;
+  }
+  
   try {
-    // 验证用户认证
-    const authHeader = request.headers.get('Authorization');
-    if (!authHeader || !authHeader.startsWith('Bearer ')) {
+    // 从中间件获取认证结果
+    const authResult = (request as any).authResult;
+    const isAuthenticated = authResult?.isValid || false;
+    
+    if (!isAuthenticated) {
       return NextResponse.json(
         { error: '请先登录' },
         { status: 401 }
       );
     }
-
-    const token = authHeader.substring(7); // 去掉'Bearer '前缀
-    const decoded = verifyToken(token);
     
-    if (!decoded) {
-      return NextResponse.json(
-        { error: '登录已过期，请重新登录' },
-        { status: 401 }
-      );
-    }
+    // 从 authResult 获取用户信息
+    const user = authResult?.user;
 
-    const { id } = params;
+    const resolvedParams = await params;
+    const { id } = resolvedParams;
     const body: UpdatePostRequest = await request.json();
     
     if (!id) {
       return NextResponse.json({ error: '帖子ID不能为空' }, { status: 400 });
     }
     
-    const connection = await connectToDatabase();
+    // 检查帖子是否存在（支持UUID字符串格式）
+    const existingPost = await PostRepository.getPostById(id);
     
-    // 检查帖子是否存在
-    const [checkRows] = await connection.execute(
-      'SELECT id FROM posts WHERE id = ?',
-      [id]
-    );
-    
-    if ((checkRows as any[]).length === 0) {
-      await connection.end();
+    if (!existingPost) {
       return NextResponse.json({ error: '帖子不存在' }, { status: 404 });
     }
     
     // 构建更新字段
-    const updateFields: string[] = [];
-    const updateParams: any[] = [];
+    const updateData: any = {};
     
     if (body.title !== undefined) {
-      updateFields.push('title = ?');
-      updateParams.push(body.title);
+      updateData.title = body.title;
     }
     
     if (body.content !== undefined) {
-      updateFields.push('content = ?');
-      updateParams.push(body.content);
+      updateData.content = body.content;
     }
     
     if (body.class !== undefined) {
-      updateFields.push('class = ?');
-      updateParams.push(body.class);
+      updateData.class = body.class;
     }
     
     if (body.value !== undefined) {
-      updateFields.push('value = ?');
-      updateParams.push(body.value);
+      updateData.value = body.value;
     }
     
     // 处理图片更新（前端已经通过GitHub上传API完成上传）
     if (body.images !== undefined) {
       // 前端已经上传图片到GitHub，这里直接使用上传后的图片信息
-      updateFields.push('images = ?');
-      updateParams.push(JSON.stringify(body.images));
+      updateData.images = JSON.stringify(body.images);
     }
     
-    if (updateFields.length === 0) {
-      await connection.end();
+    if (Object.keys(updateData).length === 0) {
       return NextResponse.json({ error: '没有需要更新的字段' }, { status: 400 });
     }
     
-    updateParams.push(id);
+    // 更新帖子（支持UUID字符串格式）
+    const updatedPost = await PostRepository.update(id, updateData);
     
-    // 更新帖子
-    await connection.execute(
-      `UPDATE posts SET ${updateFields.join(', ')} WHERE id = ?`,
-      updateParams
-    );
-    
-    // 获取更新后的帖子
-    const [rows] = await connection.execute(
-      'SELECT * FROM posts WHERE id = ?',
-      [id]
-    );
-    
-    await connection.end();
-    
-    const post = (rows as any[])[0];
+    if (!updatedPost) {
+      throw new Error('帖子更新失败');
+    }
     
     return NextResponse.json({ 
       success: true,
       message: '帖子更新成功',
-      post: {
-        id: post.id,
-        user_id: post.user_id,
-        uu: post.uu,
-        title: post.title,
-        content: post.content,
-        images: post.images ? JSON.parse(post.images) : [],
-        class: post.class,
-        value: post.value,
-        comments_count: post.comments_count,
-        favorites_count: post.favorites_count,
-        created_at: post.created_at,
-        owner_count: post.owner_count
-      }
+      post: updatedPost
     });
   } catch (error) {
     console.error('[Posts API] Update post error:', error);
@@ -182,59 +141,56 @@ export async function PUT(
 
 export async function DELETE(
   request: NextRequest,
-  { params }: { params: { id: string } }
+  { params }: { params: Promise<{ id: string }> }
 ) {
+  // 使用自动路由检测进行权限验证
+  const middlewareResult = await applyPermissionMiddleware(request, PermissionPresets.autoDetect.basic);
+  
+  // 如果权限检查失败，返回错误响应
+  if (middlewareResult) {
+    return middlewareResult;
+  }
+  
   try {
-    // 验证用户认证
-    const authHeader = request.headers.get('Authorization');
-    if (!authHeader || !authHeader.startsWith('Bearer ')) {
-      return NextResponse.json(
-        { error: '请先登录' },
-        { status: 401 }
-      );
-    }
-
-    const token = authHeader.substring(7); // 去掉'Bearer '前缀
-    const decoded = verifyToken(token);
+    // 从中间件获取认证结果
+    const authResult = (request as any).authResult;
+    const isAuthenticated = authResult?.isValid || false;
     
-    if (!decoded) {
+    if (!isAuthenticated) {
       return NextResponse.json(
-        { error: '登录已过期，请重新登录' },
+        { success: false, message: '请先登录' },
         { status: 401 }
       );
     }
+    
+    // 从 authResult 获取用户信息
+    const user = authResult?.user;
 
-    const { id } = params;
+    const resolvedParams = await params;
+    const { id } = resolvedParams;
     
     if (!id) {
       return NextResponse.json({ error: '帖子ID不能为空' }, { status: 400 });
     }
     
-    const connection = await connectToDatabase();
+    // 检查帖子是否存在（支持UUID字符串格式）
+    const existingPost = await PostRepository.getPostById(id);
     
-    // 检查帖子是否存在
-    const [checkRows] = await connection.execute(
-      'SELECT id FROM posts WHERE id = ?',
-      [id]
-    );
-    
-    if ((checkRows as any[]).length === 0) {
-      await connection.end();
+    if (!existingPost) {
       return NextResponse.json({ error: '帖子不存在' }, { status: 404 });
     }
     
-    // 删除帖子
-    await connection.execute(
-      'DELETE FROM posts WHERE id = ?',
-      [id]
-    );
+    // 删除帖子（支持UUID字符串格式）
+    const success = await PostRepository.delete(id);
     
-    await connection.end();
-    
-    return NextResponse.json({ 
-      success: true,
-      message: '帖子删除成功'
-    });
+    if (success) {
+      return NextResponse.json({ 
+        success: true,
+        message: '帖子删除成功'
+      });
+    } else {
+      throw new Error('帖子删除失败');
+    }
   } catch (error) {
     console.error('[Posts API] Delete post error:', error);
     return NextResponse.json({ error: '删除帖子失败' }, { status: 500 });

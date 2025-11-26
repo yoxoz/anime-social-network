@@ -4,8 +4,7 @@ import { useState, useEffect } from 'react';
 import { useRouter } from 'next/navigation';
 import { useAuth } from '@/hooks/useAuth';
 import { AuthService } from '@/lib/auth';
-import { ImageViewerModal } from '@/components/modals/ImageViewerModal';
-import { useImageViewer } from '@/hooks/useImageViewer';
+import { ThumbnailWithModal } from '@/components/modals/ThumbnailWithModal';
 
 /**
  * 作品记录接口定义
@@ -52,8 +51,7 @@ export default function PostSearchPage() {
     totalPages: 0
   });
 
-  // 使用图片查看器hook管理状态
-  const { isOpen: imageViewerOpen, currentImageUrl, openImageViewer, closeImageViewer } = useImageViewer();
+
 
   /**
    * 加载作品数据
@@ -316,12 +314,12 @@ export default function PostSearchPage() {
                       <div className="md:w-1/4">
                         <div className="grid grid-cols-2 gap-2">
                           {post.images.slice(0, 4).map((imageInfo, index) => (
-                            <img
+                            <ThumbnailWithModal
                               key={index}
-                              src={imageInfo.url || imageInfo.localPreview}
+                              imageUrl={imageInfo.url || imageInfo.localPreview}
                               alt="作品图片"
                               className="w-full h-20 object-cover rounded cursor-pointer hover:opacity-80 transition-opacity"
-                              onClick={() => openImageViewer(imageInfo.url || imageInfo.localPreview)}
+                              thumbnailClassName="w-full h-20 object-cover rounded"
                             />
                           ))}
                         </div>
@@ -408,12 +406,7 @@ export default function PostSearchPage() {
         </div>
       </div>
       
-      {/* 图片查看器模态框 */}
-      <ImageViewerModal
-        isOpen={imageViewerOpen}
-        imageUrl={currentImageUrl}
-        onClose={closeImageViewer}
-      />
+
     </div>
   );
 }

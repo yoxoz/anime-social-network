@@ -8,6 +8,7 @@
 'use client';
 
 import { motion, AnimatePresence } from 'framer-motion';
+import { useAuth } from '@/contexts/AuthContext';
 
 interface Tool {
   id: number;
@@ -16,7 +17,7 @@ interface Tool {
   icon: string;
   color: string;
   url: string;
-  requireIdentity: string;
+  requireIdentity: string[];
   level: number;
 }
 
@@ -29,7 +30,7 @@ const toolsData: Tool[] = [
     icon: '🚫',
     color: '#ff6b6b',
     url: '/tools/blacklist',
-    requireIdentity: 'free',
+    requireIdentity: ['COP','ADMIN'],
     level: 0
   },
   {
@@ -39,7 +40,7 @@ const toolsData: Tool[] = [
     icon: '🔍',
     color: '#4ecdc4',
     url: '/tools/blacklist/query',
-    requireIdentity: 'free',
+    requireIdentity: ['ANY'],
     level: 0
   },
   {
@@ -49,7 +50,7 @@ const toolsData: Tool[] = [
     icon: '📝',
     color: '#45b7d1',
     url: '/tools/post',
-    requireIdentity: 'free',
+    requireIdentity: ['ADMIN','AGENT'],
     level: 0
   },
   {
@@ -59,7 +60,7 @@ const toolsData: Tool[] = [
     icon: '🔍',
     color: '#9c88ff',
     url: '/tools/post/search',
-    requireIdentity: 'free',
+    requireIdentity: ['ANY'],
     level: 0
   },
   {
@@ -69,7 +70,7 @@ const toolsData: Tool[] = [
     icon: '🖼️',
     color: '#96ceb4',
     url: '/tools/wallpapers',
-    requireIdentity: 'free',
+    requireIdentity: ['ANY'],
     level: 1  
   },
   {
@@ -79,7 +80,7 @@ const toolsData: Tool[] = [
     icon: '🎵',
     color: '#feca57',
     url: '/tools/music-player',
-    requireIdentity: 'free',
+    requireIdentity: ['ANY'],
     level: 1  
   },
   {
@@ -89,7 +90,7 @@ const toolsData: Tool[] = [
     icon: '📅',
     color: '#ff9ff3',
     url: '/tools/schedule',
-    requireIdentity: 'free',
+    requireIdentity: ['ANY'],
     level: 1  
   },
   {
@@ -99,8 +100,8 @@ const toolsData: Tool[] = [
     icon: '☀️',
     color: '#54a0ff',
     url: '/tools/weather',
-    requireIdentity: 'free',
-    level: 1  
+    requireIdentity: ['ANY'],
+    level: 10  
   },
   {
     id: 8,
@@ -109,8 +110,8 @@ const toolsData: Tool[] = [
     icon: '🌐',
     color: '#5f27cd',
     url: '/tools/translator',
-    requireIdentity: 'free',
-    level: 1  
+    requireIdentity: ['ANY'],
+    level: 10 
   },
   {
     id: 9,
@@ -119,8 +120,8 @@ const toolsData: Tool[] = [
     icon: '🧮',
     color: '#00d2d3',
     url: '/tools/calculator',
-    requireIdentity: 'free',
-    level: 1  
+    requireIdentity: ['ANY'],
+    level: 10  
   },
   {
     id: 10,
@@ -129,8 +130,8 @@ const toolsData: Tool[] = [
     icon: '📝',
     color: '#ff9f43',
     url: '/tools/notes',
-    requireIdentity: 'free',
-    level: 1  
+    requireIdentity: ['ANY'],
+    level: 10  
   },
   {
     id: 11,
@@ -139,14 +140,33 @@ const toolsData: Tool[] = [
     icon: '⏰',
     color: '#ee5253',
     url: '/tools/countdown',
-    requireIdentity: 'free',
-    level: 1    
+    requireIdentity: ['ANY'],
+    level: 10 
   }
 ];
 
 export default function ToolsLayout() {
-  // 直接使用所有工具数据
-  const filteredTools = toolsData;
+  // 使用认证上下文获取用户信息
+  const { user, isLoading } = useAuth();
+  
+  // 添加调试信息，更详细地输出用户信息
+  console.log('用户信息完整对象:', user);
+  console.log('用户身份:', user?.identity || '未登录/身份未知');
+  console.log('认证状态:', isLoading ? '加载中...' : user ? '已登录' : '未登录');
+  
+  /**
+   * 根据用户身份和等级过滤工具
+   * 1. 如果工具requireIdentity包含['ANY']，则所有用户可见
+   * 2. 如果工具requireIdentity不包含['ANY']，则仅用户身份在列表中的用户可见
+   * 3. 根据用户等级过滤，显示用户等级大于等于工具要求等级的工具
+   */
+  const filteredTools = toolsData.filter(tool => {
+    // 检查用户身份是否满足要求
+    const identityMatch = 
+      tool.requireIdentity.includes('ANY') || 
+      (user?.identity && tool.requireIdentity.includes(user.identity));
+    return identityMatch
+  });
 
   /**
    * 处理工具使用按钮点击事件
@@ -155,6 +175,26 @@ export default function ToolsLayout() {
    */
   const handleUseTool = (tool: Tool, e: React.MouseEvent) => {
     e.stopPropagation();
+    
+    // 检查用户是否登录
+    if (!user && tool.level > 0) {
+      alert('请先登录后使用该工具！');
+      return;
+    }
+    
+    // 检查用户等级是否足够
+    const userLevel = user?.level || 0;
+    if (userLevel < tool.level) {
+      alert(`您的等级不足，需要等级${tool.level}才能使用此工具！`);
+      return;
+    }
+    
+    // 检查用户身份是否符合要求
+    if (!tool.requireIdentity.includes('ANY') && (!user?.identity || !tool.requireIdentity.includes(user.identity))) {
+      alert('您的身份不允许使用此工具！');
+      return;
+    }
+    
     console.log(`使用工具: ${tool.name}`, tool);
     // 跳转到工具页面
     if (tool.url) {
@@ -225,6 +265,28 @@ export default function ToolsLayout() {
                   <div className="tool-info">
                     <h3 className="tool-name">{tool.name}</h3>
                     <p className="tool-desc">{tool.description}</p>
+                    
+                    {/* 显示工具等级要求 */}
+                    {tool.level > 0 && (
+                      <div className="tool-level-requirement" style={{ 
+                        fontSize: '0.8rem', 
+                        color: '#ff69b4', 
+                        marginTop: '0.5rem' 
+                      }}>
+                        等级要求: {tool.level}
+                      </div>
+                    )}
+                    
+                    {/* 显示工具身份要求 */}
+                    {!tool.requireIdentity.includes('ANY') && (
+                      <div className="tool-identity-requirement" style={{ 
+                        fontSize: '0.8rem', 
+                        color: '#9370db', 
+                        marginTop: '0.25rem' 
+                      }}>
+                        身份要求: {tool.requireIdentity.join('、')}
+                      </div>
+                    )}
                   </div>
                 </motion.div>
               </motion.div>

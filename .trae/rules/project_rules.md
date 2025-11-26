@@ -14,7 +14,25 @@
    - UI元素：玻璃拟态卡片（`backdrop-filter: blur(10px)`）[1](@ref)、圆角按钮  
 3. **技术栈**  
    - 前端：Next.js + Tailwind CSS + Framer Motion（动画）  
-   - 数据库：开发环境用本地 MySQL，生产环境用腾讯云 TDSQL-C  
+   - 数据库：现调整为supabase的postgreSQL的transaction Pooler进行连接(原本地MySQL),连接6543端口
+   - 数据库URL:postgresql://postgres.gcisqfxyufqzzadtoart:[Sefjil2390.]@aws-1-ap-southeast-1.pooler.supabase.com:6543/postgres
+   host:
+aws-1-ap-southeast-1.pooler.supabase.com
+
+port:
+6543
+
+database:
+postgres
+
+user:
+postgres.gcisqfxyufqzzadtoart
+
+pool_mode:
+transaction
+
+
+ 包含用户表、帖子表、评论表、点赞表、收藏表等。
    - 部署：腾讯云 EdgeOne Pages（静态导出 + 边缘函数）[9](@ref)[11](@ref)  
 4. **适配性**  
    - 移动端优先（响应式断点：`sm:`, `md:`）  

@@ -47,16 +47,6 @@ export default function BottomNavigation({ activeTab, onTabChange }: BottomNavig
 
   const handleNavClick = (e: React.MouseEvent<HTMLButtonElement>, tabId: string) => {
     e.preventDefault();
-    
-    // 如果用户未登录且点击的是个人中心或工具页面，显示提示
-    if (!user && (tabId === 'profile' || tabId === 'tools')) {
-      const message = tabId === 'profile' 
-        ? '请先登录！登录后可以查看个人主页～' 
-        : '请先登录！登录后可以使用更多工具～';
-      alert(message);
-      return;
-    }
-    
     // 调用父组件的onTabChange回调函数
     onTabChange(tabId);
   };

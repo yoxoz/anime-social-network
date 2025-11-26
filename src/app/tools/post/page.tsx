@@ -1,6 +1,9 @@
 'use client';
 
+import { ThumbnailWithModal } from '@/components/modals/ThumbnailWithModal';
 import { useState, useEffect } from 'react';
+import { AuthService } from '@/lib/auth';
+
 import Link from 'next/link';
 
 /**
@@ -48,15 +51,23 @@ export default function PostManagementPage() {
       });
 
       const response = await fetch(`/api/posts?${params}`);
+
       const result = await response.json();
 
-      if (result.success) {
-        setRecords(result.data);
-        setTotalPages(result.pagination.pages);
-        setCurrentPage(result.pagination.page);
+      console.log('[post-management] API响应数据:', result);
+
+      // 修复数据解析逻辑：API返回的数据结构是 {posts: [], pagination: {}}
+      if (response.ok) {
+        setRecords(result.posts || []);
+        setTotalPages(result.pagination?.pages || 1);
+        setCurrentPage(result.pagination?.page || 1);
+      } else {
+        console.error('[post-management] API请求失败:', result);
+        setRecords([]);
       }
     } catch (error) {
       console.error('[post-management] 加载作品记录失败:', error);
+      setRecords([]);
     } finally {
       setLoading(false);
     }
@@ -107,13 +118,7 @@ export default function PostManagementPage() {
     }
   };
 
-  /**
-   * 预览图片
-   * @param imageUrl 图片URL
-   */
-  const previewImage = (imageUrl: string) => {
-    window.open(imageUrl, '_blank');
-  };
+
 
   /**
    * 切换批量模式
@@ -160,8 +165,21 @@ export default function PostManagementPage() {
     }
 
     try {
+      // 获取认证token
+      const token = AuthService.getAccessToken();
+      if (!token) {
+        alert('请先登录后再进行操作');
+        return;
+      }
+
       const deletePromises = selectedRecords.map(id => 
-        fetch(`/api/posts/${id}`, { method: 'DELETE' })
+        fetch(`/api/posts/${id}`, { 
+          method: 'DELETE',
+          headers: {
+            'Authorization': `Bearer ${token}`,
+            'Content-Type': 'application/json'
+          }
+        })
       );
       
       const results = await Promise.all(deletePromises);
@@ -172,19 +190,18 @@ export default function PostManagementPage() {
         setSelectedRecords([]);
         loadRecords(currentPage, searchTerm);
       } else {
-        alert('部分作品删除失败，请重试');
+        // 检查具体错误
+        const errorResponses = await Promise.all(
+          results.filter(r => !r.ok).map(r => r.json())
+        );
+        console.error('删除失败详情:', errorResponses);
+        alert('部分作品删除失败，请检查登录状态后重试');
       }
     } catch (error) {
       console.error('[post-management] 批量删除失败:', error);
       alert('批量删除失败，请稍后重试');
     }
   };
-
-  // 组件挂载时加载数据
-  useEffect(() => {
-    loadRecords();
-  }, []);
-
   return (
     <div className="min-h-screen bg-gradient-to-br from-pink-50 to-purple-100 p-4">
       <div className="max-w-6xl mx-auto">
@@ -327,22 +344,25 @@ export default function PostManagementPage() {
                             <div>内容: {record.content.length > 50 ? record.content.substring(0, 50) + '...' : record.content}</div>
                             <div>分类: {record.class}</div>
                             <div>价值: {record.value}</div>
-                            {record.images && record.images.length > 0 && (
-                              <div className="flex gap-2 mt-2">
-                                {record.images.slice(0, 3).map((image, index) => (
-                                  <img
-                                    key={index}
-                                    src={image}
-                                    alt={`作品图片 ${index + 1}`}
-                                    className="w-16 h-16 object-cover rounded cursor-pointer hover:opacity-80"
-                                    onClick={() => previewImage(image)}
-                                  />
-                                ))}
-                                {record.images.length > 3 && (
-                                  <div className="w-16 h-16 bg-gray-100 rounded flex items-center justify-center text-gray-500">
-                                    +{record.images.length - 3}
-                                  </div>
-                                )}
+                            {record.images && Array.isArray(record.images) && record.images.length > 0 && (
+                              <div className="mt-2 grid grid-cols-1 sm:grid-cols-2 gap-2">
+                                {record.images.map((image: string | { url?: string; img?: string }, index) => {
+                                  // 兼容新旧格式：新格式为对象包含url字段，旧格式为字符串URL
+                                  const imageUrl = typeof image === 'string' ? image : image.url || image.img;
+                                   
+                                  // 如果imageUrl是undefined，使用一个默认的占位图片
+                                  const safeImageUrl = imageUrl || '/default-avatar.svg';
+                                   
+                                  return (
+                                    <div key={index} className="relative group">
+                                      <ThumbnailWithModal
+                                        imageUrl={safeImageUrl}
+                                        alt={`作品图片 ${index + 1}`}
+                                        className="max-w-full max-h-32 object-contain rounded-lg cursor-pointer hover:opacity-90 transition-opacity"
+                                      />
+                                    </div>
+                                  );
+                                })}
                               </div>
                             )}
                             <div className="text-xs text-gray-500">

@@ -1,7 +1,8 @@
 'use client';
 
 import React, { createContext, useContext, useEffect, useState, ReactNode } from 'react';
-import { STORAGE_KEYS, API_ENDPOINTS } from '@/utils/constants';
+import { STORAGE_KEYS } from '@/utils/constants';
+import { AuthService } from '@/lib/auth';
 
 // 用户信息接口
 export interface User {
@@ -53,35 +54,68 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     const initializeAuth = async () => {
       try {
         // 从本地存储获取访问令牌
-        const storedToken = localStorage.getItem(STORAGE_KEYS.ACCESS_TOKEN);
+        const storedToken = AuthService.getAccessToken();
+        const storedUser = AuthService.getUserInfo();
+        
         if (storedToken) {
-          setToken(storedToken);
-          
-          // 验证令牌并获取用户信息
-          const response = await fetch(API_ENDPOINTS.USER_PROFILE, {
-            headers: {
-              'Authorization': `Bearer ${storedToken}`,
-            },
-          });
-
-          if (response.ok) {
-            const data = await response.json();
-            setUser(data.user);
-          } else {
-            // 令牌无效，清除本地存储
-            localStorage.removeItem(STORAGE_KEYS.ACCESS_TOKEN);
-            setToken(null);
+          // 即使有存储的令牌，也主动验证并获取最新用户信息
+          try {
+            const response = await fetch('/api/auth/user', {
+              method: 'GET',
+              headers: {
+                'Authorization': `Bearer ${storedToken}`,
+                'Content-Type': 'application/json',
+              },
+            });
+            
+            if (response.ok) {
+              const userData = await response.json();
+              // 确保用户数据包含identity字段
+              if (userData && userData.identity) {
+                setToken(storedToken);
+                setUser(userData);
+                // 更新本地存储的用户信息
+                AuthService.setUserInfo(userData);
+              } else {
+                console.warn('用户信息缺少必要字段(identity)');
+                clearAuthState();
+              }
+            } else {
+              // 令牌无效，清除认证状态
+              console.warn('令牌验证失败或已过期');
+              clearAuthState();
+            }
+          } catch (apiError) {
+            console.error('获取用户信息API调用失败:', apiError);
+            // API调用失败但有本地存储，尝试使用本地数据
+            if (storedUser && storedUser.identity) {
+              console.log('使用本地存储的用户信息');
+              setToken(storedToken);
+              setUser(storedUser);
+            } else {
+              clearAuthState();
+            }
           }
+        } else {
+          // 令牌不存在，清除本地存储
+          clearAuthState();
         }
       } catch (error) {
-        console.error('初始化认证失败:', error);
-        localStorage.removeItem(STORAGE_KEYS.ACCESS_TOKEN);
-        setToken(null);
+        console.error('初始化认证状态时出错:', error);
+        clearAuthState();
       } finally {
         setIsLoading(false);
       }
     };
-
+    
+    // 清除认证状态的辅助函数
+    const clearAuthState = () => {
+      localStorage.removeItem(STORAGE_KEYS.ACCESS_TOKEN);
+      localStorage.removeItem(STORAGE_KEYS.USER_INFO);
+      setToken(null);
+      setUser(null);
+    };
+    
     initializeAuth();
   }, []);
 
@@ -94,23 +128,20 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const login = async (uu: string, password: string): Promise<boolean> => {
     try {
       setIsLoading(true);
-      
-      const response = await fetch(API_ENDPOINTS.LOGIN, {
+      const response = await fetch('/api/auth/login', {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
         },
         body: JSON.stringify({ uu, password }),
       });
-
       if (response.ok) {
-        const data = await response.json();
-        
+        const data = await response.json();  
         // 保存访问令牌到本地存储
-        localStorage.setItem(STORAGE_KEYS.ACCESS_TOKEN, data.token);
+        AuthService.setAccessToken(data.token);
         setToken(data.token);
+        AuthService.setUserInfo(data.user);
         setUser(data.user);
-        
         return true;
       } else {
         const errorData = await response.json();
@@ -132,8 +163,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const register = async (userData: RegisterData): Promise<boolean> => {
     try {
       setIsLoading(true);
-      
-      const response = await fetch(API_ENDPOINTS.REGISTER, {
+      const response = await fetch('/api/auth/register', {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
@@ -142,13 +172,12 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       });
 
       if (response.ok) {
-        const data = await response.json();
-        
+        const data = await response.json(); 
         // 保存访问令牌到本地存储
-        localStorage.setItem(STORAGE_KEYS.ACCESS_TOKEN, data.token);
+        AuthService.setAccessToken(data.token);
         setToken(data.token);
+        AuthService.setUserInfo(data.user);
         setUser(data.user);
-        
         return true;
       } else {
         const errorData = await response.json();
@@ -169,13 +198,17 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     try {
       if (token) {
         // 调用登出API
-        await fetch(API_ENDPOINTS.LOGOUT, {
+        await fetch('/api/auth/logout', {
           method: 'POST',
           headers: {
             'Authorization': `Bearer ${token}`,
           },
         });
       }
+      // 清除本地状态
+      localStorage.removeItem(STORAGE_KEYS.ACCESS_TOKEN);
+      setToken(null);
+      setUser(null);
     } catch (error) {
       console.error('登出失败:', error);
     } finally {
@@ -220,7 +253,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 export function useAuth() {
   const context = useContext(AuthContext);
   if (context === undefined) {
-    throw new Error('useAuth必须在AuthProvider内部使用');
+    throw new Error('useAuth 必须在 AuthProvider 中使用');
   }
   return context;
 }

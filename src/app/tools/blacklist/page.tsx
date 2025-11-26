@@ -1,5 +1,5 @@
 'use client';
-
+import { ThumbnailWithModal } from '@/components/modals/ThumbnailWithModal';
 import { useState, useEffect } from 'react';
 import Link from 'next/link';
 
@@ -163,6 +163,27 @@ export default function BlacklistManagementPage() {
                           <div className="text-xs text-gray-500">
                             创建时间: {new Date(record.created_at).toLocaleString('zh-CN')}
                           </div>
+                        {record.evidence_images && (
+                          <div className="mt-2 grid grid-cols-1 sm:grid-cols-2 gap-2">
+                            {record.evidence_images.map((image: string | { url?: string; img?: string }, index) => {
+                              // 兼容新旧格式：新格式为对象包含url字段，旧格式为字符串URL
+                              const imageUrl = typeof image === 'string' ? image : image.url || image.img;
+                               
+                              // 如果imageUrl是undefined，使用一个默认的占位图片
+                              const safeImageUrl = imageUrl || '/default-avatar.svg';
+                               
+                              return (
+                                <div key={index} className="relative group">
+                                  <ThumbnailWithModal
+                                    imageUrl={safeImageUrl}
+                                    alt={`证据图片 ${index + 1}`}
+                                    className="max-w-full max-h-32 object-contain rounded-lg cursor-pointer hover:opacity-90 transition-opacity"
+                                  />
+                                </div>
+                              );
+                            })}
+                          </div>
+                        )}
                         </div>
                       </div>
                       <div className="flex gap-2">

@@ -21,7 +21,7 @@ export default function HomePage() {
   const { user, isLoading } = useAuth();
   const router = useRouter();
   const [showGuestModal, setShowGuestModal] = useState(false);
-  const [activeTab, setActiveTab] = useState('home');
+  const [activeTab, setActiveTab] = useState('tools');
 
   /**
    * 处理导航切换
@@ -99,7 +99,7 @@ export default function HomePage() {
           )}
           
           {/* 工具中心页面 - 仅对登录用户显示 */}
-          {activeTab === 'tools' && user && (
+          {activeTab === 'tools' && (
             <motion.div
               key="tools"
               initial={{ opacity: 0, x: 20 }}
